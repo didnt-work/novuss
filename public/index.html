@@ -101,6 +101,9 @@
     box-shadow: 0 10px 30px rgba(0,0,0,.35); overflow: hidden;
   }
   #logpanel.show { display: flex; }
+  /* Touch aiming borrows this place for the phantom striker while it is your shot. */
+  #logpanel { transition: opacity .2s; }
+  #logpanel.under { opacity: .22; pointer-events: none; }
   .loghead { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--line); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   #log { list-style: none; margin: 0; padding: 8px 10px; overflow-y: auto; flex: 1; min-height: 0; font-size: 13px; line-height: 1.4; user-select: text; -webkit-user-select: text; overscroll-behavior: contain; }
   #log li { padding: 4px 8px; border-left: 2px solid transparent; margin: 2px 0; border-radius: 0 6px 6px 0; }

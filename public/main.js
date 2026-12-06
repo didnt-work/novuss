@@ -6,6 +6,11 @@
   const $ = s => document.querySelector(s);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const MAX_PULL = 170;   // mm of pull-back for full power
+  // A phone shows those 170 mm in about 55 px, under the finger. Touch pulls back from a larger
+  // phantom striker instead, drawn where there is room (see phantomSpot). All in CSS px:
+  const PH_R = 22, PH_DEAD = 32;     // the phantom's radius, and how far out its pull starts to count
+  const PH_PULL = 200, PH_MIN = 70;  // the longest pull asked for full power, and the shortest worth offering
+  const LIFT_MS = 90, LIFT_PX = 10;  // how far back beforeLift() looks, and how still the finger must be
   const LOG_KEEP = 10000; // log entries kept, as on the server
 
   /* ------------------------------------------------------------ strings */
@@ -21,6 +26,7 @@
       close: 'Close', menu: 'Menu', sound: 'Sound', about: 'About this site',
       setInfo: 'Set {n} · first to {w}', yourShot: '{name} to shoot', thinking: '{name} is thinking…',
       placeHint: 'drag the striker, then pull back anywhere to aim',
+      placeHintTouch: 'drag the striker, then pull back from the big one to aim',
       power: 'Power {n}%', aimBad: 'cue over the corner — not allowed',
       debtBadge: 'debt {n}', coin: 'Coin toss: {name} takes the first shot.', turnOf: '{name}',
       setWon: '{name} wins set {n}', matchWon: '{name} wins the match', replayTitle: 'Set replayed',
@@ -82,6 +88,7 @@
       close: 'Aizvērt', menu: 'Izvēlne', sound: 'Skaņa', about: 'Par šo vietni',
       setInfo: '{n}. sets · līdz {w} uzvarām', yourShot: 'Sit: {name}', thinking: '{name} domā…',
       placeHint: 'pavelc ripu, tad velc atpakaļ jebkur, lai tēmētu',
+      placeHintTouch: 'pavelc ripu, tad velc atpakaļ no lielās, lai tēmētu',
       power: 'Spēks {n}%', aimBad: 'kija aizsedz stūri — nedrīkst',
       debtBadge: 'parāds {n}', coin: 'Izloze: pirmā sitiena tiesības — {name}.', turnOf: '{name}',
       setWon: '{n}. setu uzvar: {name}', matchWon: 'Spēles uzvarētājs: {name}', replayTitle: 'Setu pārspēlē',
@@ -140,7 +147,7 @@
 <h3>Goal</h3>
 <p>Each player has eight pucks — red or black — set in a row against the cushion on the opponent's side (1.2). Pocket all eight before your opponent does (12.3). You play the larger wooden striker from the edge zone on your own side (3.9).</p>
 <h3>Controls</h3>
-<p>Drag the striker to place it anywhere in your edge zone: its hole must stay clear of the lines and it may not touch a puck (3.9, 3.10). Then press anywhere and pull back, as if drawing the cue: the striker flies away from your pointer, and the further you pull the harder the shot. Release to shoot, or release close to the striker to cancel. Hold <kbd>Shift</kbd> for fine aim, <kbd>Esc</kbd> cancels, arrow keys nudge the striker. The aim line and the dark-puck hints are chosen in the menu before a match and stay fixed for it; online, the host’s choice applies to both players. The speech-bubble button shows or hides the game log and chat.</p>
+<p>Drag the striker to place it anywhere in your edge zone: its hole must stay clear of the lines and it may not touch a puck (3.9, 3.10). Then press anywhere and pull back, as if drawing the cue: the striker flies away from your pointer, and the further you pull the harder the shot. Release to shoot, or release close to the striker to cancel. On a touch screen a larger copy of the striker appears beside the table: pull back from that one instead, and the real striker is the one that shoots. Hold <kbd>Shift</kbd> for fine aim, <kbd>Esc</kbd> cancels, arrow keys nudge the striker. The aim line and the dark-puck hints are chosen in the menu before a match and stay fixed for it; online, the host’s choice applies to both players. The speech-bubble button shows or hides the game log and chat.</p>
 <h3>Light and dark pucks</h3>
 <p>Your puck is <b>dark</b> when it lies in the band along your own cushion or inside the centre circle and the line no longer shows through its hole (2.13). All your other pucks are <b>light</b>. With hints on, <span class="legend dark"></span>marks your dark pucks. Pieces in your own edge zone, whoever owns them, may not be hit first with a direct shot (3.10); with the aim line on, it turns red when it points at one.</p>
 <h3>A correct shot</h3>
@@ -165,7 +172,7 @@
 <h3>Mērķis</h3>
 <p>Katram spēlētājam ir astoņi kauliņi — sarkani vai melni —, kas salikti rindā pie apmales pretinieka pusē (1.2.). Jāiesit maisiņos visi savi astoņi kauliņi ātrāk par pretinieku (12.3.). Sit ar lielāko koka ripu no savas puses apmales zonas (3.9.).</p>
 <h3>Vadība</h3>
-<p>Pavelc ripu, lai to noliktu jebkur savā apmales zonā: tās caurumā nedrīkst būt redzamas līnijas, un tā nedrīkst skart kauliņus (3.9., 3.10.). Tad nospied jebkur un velc atpakaļ kā kiju: ripa aizslīd prom no rādītāja, un jo tālāk velc, jo stiprāks sitiens. Atlaid, lai sistu, vai atlaid pie pašas ripas, lai atceltu. <kbd>Shift</kbd> — precīza tēmēšana, <kbd>Esc</kbd> — atcelt, bultiņas pabīda ripu. Tēmēšanas līniju un tumšo kauliņu padomus izvēlas izvēlnē pirms spēles, un spēles laikā tie nemainās; tiešsaistē abiem spēlētājiem der spēles veidotāja izvēle. Ar runas burbuļa pogu parāda vai paslēpj spēles žurnālu un tērzēšanu.</p>
+<p>Pavelc ripu, lai to noliktu jebkur savā apmales zonā: tās caurumā nedrīkst būt redzamas līnijas, un tā nedrīkst skart kauliņus (3.9., 3.10.). Tad nospied jebkur un velc atpakaļ kā kiju: ripa aizslīd prom no rādītāja, un jo tālāk velc, jo stiprāks sitiens. Atlaid, lai sistu, vai atlaid pie pašas ripas, lai atceltu. Skārienekrānā blakus galdam parādās lielāka ripas kopija: velc atpakaļ no tās, un sitienu izdara īstā ripa. <kbd>Shift</kbd> — precīza tēmēšana, <kbd>Esc</kbd> — atcelt, bultiņas pabīda ripu. Tēmēšanas līniju un tumšo kauliņu padomus izvēlas izvēlnē pirms spēles, un spēles laikā tie nemainās; tiešsaistē abiem spēlētājiem der spēles veidotāja izvēle. Ar runas burbuļa pogu parāda vai paslēpj spēles žurnālu un tērzēšanu.</p>
 <h3>Gaišie un tumšie kauliņi</h3>
 <p>Tavs kauliņš ir <b>tumšs</b>, ja tas atrodas joslā gar tavu apmali vai vidus aplī un tā caurumā vairs nav redzama līnija (2.13.). Pārējie tavi kauliņi ir <b>gaiši</b>. Ar ieslēgtiem padomiem <span class="legend dark"></span>iezīmē tavus tumšos kauliņus. Kauliņus tavā apmales zonā (arī pretinieka) ar tiešu sitienu nedrīkst skart pirmos (3.10.); ja tēmēšanas līnija ieslēgta, tā kļūst sarkana, kad vērsta uz tādu kauliņu.</p>
 <h3>Pareizs sitiens</h3>
@@ -241,7 +248,9 @@
   /* -------------------------------------------------------------- state */
 
   const canvas = $('#table'), ctx = canvas.getContext('2d');
-  let W = 0, H = 0, dpr = 1, scale = 1, cx = 0, cy = 0;
+  let W = 0, H = 0, dpr = 1, scale = 1, cx = 0, cy = 0, hudH = 0;
+  let coarse = matchMedia('(pointer: coarse)').matches;  // playing by touch; follows the last press
+  let logUnder = false;       // the log is faded while the phantom striker needs its place
 
   let game = null;            // the match in progress
   let backdrop = new N.Game(); // drawn behind the menu before the first match
@@ -304,7 +313,7 @@
     // Pin the CSS size too: iOS Safari's 100vh is taller than the visible area while its
     // toolbars show, which stretched the drawing away from where touches were mapped.
     canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-    const top = $('#hud').offsetHeight;
+    const top = hudH = $('#hud').offsetHeight;
     const full = F + 2 * C.RAIL;
     const byHeight = (H - top - 8) / (full + 230);
     scale = Math.min((W - 16) / (full + 20), byHeight);
@@ -438,7 +447,7 @@
       }
       else if (phase === 'place') {
         if (drag && drag.kind === 'aim' && aim && aim.dir) s = aim.valid ? t('power', { n: Math.round(aim.power * 100) }) : t('aimBad');
-        else s = t('yourShot', { name: nameOf(p) }) + ' · ' + t('placeHint');
+        else s = t('yourShot', { name: nameOf(p) }) + ' · ' + t(coarse && phantomSpot() ? 'placeHintTouch' : 'placeHint');
       }
     }
     const el = $('#status');
@@ -1027,7 +1036,13 @@
   /* ------------------------------------------------------------- input */
 
   function updateAim(w, fine) {
-    if (fine) {
+    if (aim.rel) {
+      // The finger is to the phantom what the butt of the cue is to the striker. The phantom
+      // stays put on the screen while the table may still be turning to face the shooter.
+      const o = toWorld(aim.at);
+      aim.px = striker.x + w[0] - o[0];
+      aim.py = striker.y + w[1] - o[1];
+    } else if (fine) {
       if (!aim.anchor) aim.anchor = { wx: w[0], wy: w[1], px: aim.px, py: aim.py };
       aim.px = aim.anchor.px + (w[0] - aim.anchor.wx) * 0.2;
       aim.py = aim.anchor.py + (w[1] - aim.anchor.wy) * 0.2;
@@ -1040,19 +1055,55 @@
     const dx = striker.x - aim.px, dy = striker.y - aim.py, d = Math.hypot(dx, dy);
     if (d < 1) { aim.dir = null; aim.power = 0; aim.valid = false; return; }
     aim.dir = [dx / d, dy / d];
-    aim.power = clamp((d - C.STRIKER_R - 8) / MAX_PULL, 0, 1);
+    const dead = aim.rel ? PH_DEAD / scale : C.STRIKER_R + 8;
+    aim.power = clamp((d - dead) / (aim.rel ? aim.pull / scale : MAX_PULL), 0, 1);
     aim.shown = aim.power;
     aim.valid = game.canAim(game.turn, striker.x, striker.y, aim.dir[0], aim.dir[1]);
   }
 
+  // Remembers what was aimed over the last moments of a touch, for beforeLift().
+  function noteAim(e) {
+    const h = drag.hist;
+    if (!h) return;
+    while (h.length > 1 && h[1].t <= e.timeStamp - LIFT_MS) h.shift();
+    h.push({ t: e.timeStamp, x: e.clientX, y: e.clientY, dir: aim.dir, power: aim.power, valid: aim.valid });
+  }
+
+  // A lifting finger rolls a few pixels as it leaves the glass. If it was otherwise at rest,
+  // shoot what was aimed just before the lift began.
+  function beforeLift(d, e, a) {
+    if (!d.hist) return a;
+    let s = null;
+    for (const m of d.hist) {
+      if (m.t > e.timeStamp - LIFT_MS) break;
+      s = m;
+    }
+    return s && Math.hypot(e.clientX - s.x, e.clientY - s.y) <= LIFT_PX ? s : a;
+  }
+
   // Pressing on the striker moves it; pressing anywhere else starts the pull-back.
   // A fingertip is far less precise than a mouse, and on a phone the striker is only ~15 px wide.
+  // Where the phantom striker goes: the spot beside the table with the most room for a finger.
+  // The cue always comes from the shooter's own side (canAim), which is the bottom of the screen,
+  // so the room that counts is to the sides and below. On a phone held upright that is under
+  // the table. Null when nowhere has enough.
+  function phantomSpot() {
+    const half = (F / 2 + C.RAIL) * scale, m = 14, top = hudH + m + PH_R;
+    const beside = x => ({ x, y: top + Math.max(0, (H - top - Math.min(x, W - x)) / 2) });
+    const spots = [{ x: cx, y: cy + half + m + PH_R, below: true }, beside((cx + half + W) / 2)];
+    if (logMode !== 'side') spots.push(beside((cx - half) / 2));
+    for (const s of spots) s.R = Math.min(PH_PULL, Math.min(s.x, W - s.x, H - s.y) - m - PH_DEAD);
+    const best = spots.reduce((a, b) => (b.R > a.R ? b : a));
+    return best.R >= PH_MIN ? best : null;
+  }
+  const phantom = () => (coarse && canControl() ? phantomSpot() : null);
   const grabRadius = e => C.STRIKER_R + Math.max(2, (e.pointerType === 'mouse' ? 6 : 20) / scale);
   const canControl = () => game && phase === 'place' && human() && striker && !paused();
 
   canvas.addEventListener('pointerdown', e => {
     invalidate();
     ensureAudio();
+    if (!drag && coarse !== (e.pointerType === 'touch')) { coarse = !coarse; updateStatus(); }
     if (!canControl() || drag) return;
     if (e.button !== undefined && e.button !== 0) return;
     const w = toWorld(e);
@@ -1062,9 +1113,15 @@
       drag = { kind: 'place', id: e.pointerId, dx: striker.x - w[0], dy: striker.y - w[1] };
       canvas.style.cursor = 'grabbing';
     } else {
-      drag = { kind: 'aim', id: e.pointerId };
-      aim = { px: w[0], py: w[1], off: [0, 0], anchor: null };
+      const spot = phantom();
+      // Above the phantom or far from it, a press is more likely a stray touch than a shot.
+      if (spot && (e.clientY < spot.y - PH_DEAD || Math.hypot(e.clientX - spot.x, e.clientY - spot.y) > PH_DEAD + spot.R + 30)) return;
+      drag = { kind: 'aim', id: e.pointerId, hist: coarse ? [] : null };
+      aim = spot
+        ? { rel: true, at: { clientX: spot.x, clientY: spot.y }, pull: spot.R }
+        : { px: w[0], py: w[1], off: [0, 0], anchor: null };
       updateAim(w, e.shiftKey);
+      noteAim(e);
     }
     updateStatus();
     e.preventDefault();
@@ -1083,7 +1140,7 @@
     if (drag.kind === 'place') {
       const s = game.slidePlace(game.turn, w[0] + drag.dx, w[1] + drag.dy);
       if (s) { striker.x = s[0]; striker.y = s[1]; }
-    } else updateAim(w, e.shiftKey);
+    } else { updateAim(w, e.shiftKey); noteAim(e); }
     updateStatus();
     sendAim();
   });
@@ -1095,9 +1152,9 @@
     drag = null;
     canvas.style.cursor = 'crosshair';
     if (d.kind === 'aim') {
-      const a = aim;
+      const a = aim && !cancel ? beforeLift(d, e, aim) : null;
       aim = null;
-      if (!cancel && a && a.dir && a.power >= 0.02) {
+      if (a && a.dir && a.power >= 0.02) {
         if (!a.valid) toast(t('invalidAim'), 'bad');
         else {
           const v = N.powerToSpeed(a.power);
@@ -1353,6 +1410,13 @@
     if (aim.valid) { g.addColorStop(0, '#f4e2bd'); g.addColorStop(0.45, '#d7b47a'); g.addColorStop(1, '#5c3418'); }
     else { g.addColorStop(0, '#f2b3a8'); g.addColorStop(1, '#7a2a20'); }
     ctx.save();
+    if (aim.rel) {
+      // The phantom shows the whole cue; this one stops at the frame so as not to run through it.
+      ctx.beginPath();
+      ctx.rect(-C.RAIL, -C.RAIL, F + 2 * C.RAIL, F + 2 * C.RAIL);
+      ctx.clip();
+    }
+    ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.35)';
     ctx.shadowBlur = 10;
     ctx.shadowOffsetY = 8;
@@ -1370,6 +1434,7 @@
     ctx.moveTo(tipX + nx * 4, tipY + ny * 4); ctx.lineTo(tipX - nx * 4, tipY - ny * 4);
     ctx.lineTo(tipX - nx * 4.1 - dx * 4, tipY - ny * 4.1 - dy * 4); ctx.lineTo(tipX + nx * 4.1 - dx * 4, tipY + ny * 4.1 - dy * 4);
     ctx.fill();
+    ctx.restore();
 
     // Power arc around the striker.
     const pw = aim.shown != null ? aim.shown : aim.power;
@@ -1449,6 +1514,46 @@
     }
 
     if (showStriker) drawAim();
+    ctx.restore();
+
+    const spot = phantom(), under = !!spot && !!spot.below && logMode !== 'side';
+    if (spot) drawPhantom(spot);
+    if (under !== logUnder) $('#logpanel').classList.toggle('under', logUnder = under);
+  }
+
+  // The stand-in striker for touch, in screen pixels: pull back from it as from the real one.
+  function drawPhantom(s) {
+    const a = drag && drag.kind === 'aim' && aim && aim.rel && aim.dir ? aim : null;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.strokeStyle = 'rgba(255, 252, 240, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 7]);
+    ctx.beginPath(); ctx.arc(0, 0, PH_DEAD + s.R, 0, Math.PI); ctx.stroke();   // full power, on the side the cue can be
+    ctx.setLineDash([]);
+    ctx.rotate(view.rot);   // so that directions on the table can be used as they are
+    drawDisc(0, 0, PH_R, PH_R * C.STRIKER_HOLE_R / C.STRIKER_R, 2, a ? 1 : 0.6);
+    if (a) {
+      const [dx, dy] = a.dir, nx = -dy, ny = dx;
+      const tip = PH_R + 4 + a.power * 26, butt = tip + 520;
+      const g = ctx.createLinearGradient(-dx * tip, -dy * tip, -dx * butt, -dy * butt);
+      if (a.valid) { g.addColorStop(0, '#f4e2bd'); g.addColorStop(0.45, '#d7b47a'); g.addColorStop(1, '#5c3418'); }
+      else { g.addColorStop(0, '#f2b3a8'); g.addColorStop(1, '#7a2a20'); }
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(-dx * tip + nx * 3, -dy * tip + ny * 3);
+      ctx.lineTo(-dx * butt + nx * 9, -dy * butt + ny * 9);
+      ctx.lineTo(-dx * butt - nx * 9, -dy * butt - ny * 9);
+      ctx.lineTo(-dx * tip - nx * 3, -dy * tip - ny * 3);
+      ctx.fill();
+      if (a.power > 0.005) {
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = `hsl(${130 - 125 * a.power}, 70%, 45%)`;
+        const a0 = Math.atan2(-dy, -dx);
+        ctx.beginPath(); ctx.arc(0, 0, PH_R + 7, a0 - Math.PI * a.power, a0 + Math.PI * a.power); ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 
