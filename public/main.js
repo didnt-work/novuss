@@ -265,6 +265,27 @@
   };
   const onlineAvailable = location.protocol === 'http:' || location.protocol === 'https:';
 
+  // Physics lab, on localhost only: /?lab starts a two-player match with pucks at awkward
+  // spots around the holes; R puts them back. ?lab&lip=4 overrides C.LIP and so on.
+  const labParams = new URLSearchParams(location.search);
+  const LAB = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && labParams.has('lab');
+  if (LAB) for (const [k, v] of labParams) if (k.toUpperCase() in C && isFinite(+v)) C[k.toUpperCase()] = +v;
+  const LAB_PUCKS = [
+    // red (player 1, shooting from the bottom)
+    [16, 16],      // tucked in the top-left corner, behind the hole (the reported shot)
+    [984, 984],    // tucked in the bottom-right corner, along the shooter's own cushion
+    [899, 101],    // hanging over the top-right hole, towards the centre
+    [116, 935],    // hanging over the bottom-left hole, beside it
+    [16, 984],     // tucked in the bottom-left corner
+    [500, 500], [300, 250], [700, 380],
+    // black
+    [984, 16],     // tucked in the top-right corner
+    [65, 116],     // hanging over the top-left hole, below it
+    [899, 899],    // hanging over the bottom-right hole, towards the centre
+    [16, 200],     // on the left cushion
+    [450, 120], [620, 560], [200, 700], [800, 250]
+  ];
+
   // Helpers are fixed for a match: taken from the menu when it starts (online, the host's).
   let helpers = { guide: false, hints: true };
   const isAI = p => game && mode === 'ai' && p === 1;
@@ -368,6 +389,7 @@
     if (type === 'hit') click(2300, 2.5, 0.03, Math.min(0.9, power / 3500));
     else if (type === 'cushion') click(650, 1.2, 0.05, Math.min(0.6, power / 4500));
     else if (type === 'pocket') { thump(0.4); click(300, 1, 0.08, 0.15); }
+    else if (type === 'lip') click(450, 1.5, 0.05, Math.min(0.5, power / 5000));
     else if (type === 'cue') click(3200, 3, 0.02, 0.25 + 0.4 * power);
     else if (type === 'off') click(900, 1, 0.12, 0.4);
   }
@@ -521,16 +543,17 @@
 
   /* ------------------------------------------------------------- flow */
 
-  function startMatch() {
+  function startMatch(lab) {
     readNames();
-    leaveRoom();
-    if (settings.mode === 'online') { startOnline(); return; }
-    const first = Math.random() < 0.5 ? 0 : 1;
+    if (!lab) leaveRoom();   // also drops ?lab from the address, so a reload starts normally
+    if (!lab && settings.mode === 'online') { startOnline(); return; }
+    const first = lab ? 0 : Math.random() < 0.5 ? 0 : 1;
     game = new N.Game({ setsToWin: +settings.sets, first });
-    mode = settings.mode;
+    if (lab) game.pucks = LAB_PUCKS.map(([x, y], id) => ({ id, owner: id < 8 ? 0 : 1, x, y, on: true }));
+    mode = lab ? 'hotseat' : settings.mode;
     level = settings.level;
     names = [settings.names[0] || t('p1'), mode === 'ai' ? t('computer') : (settings.names[1] || t('p2'))];
-    helpers = { guide: settings.guide, hints: settings.hints };
+    helpers = { guide: lab || settings.guide, hints: settings.hints };
     lastPlace = [null, null];
     effects = [];
     sim = null;
@@ -1101,6 +1124,7 @@
       if (drag && drag.kind === 'aim') { drag = null; aim = null; updateStatus(); sendAim(true); }
       return;
     }
+    if (LAB && (e.key === 'r' || e.key === 'R') && !document.querySelector('.overlay.open')) { startMatch(true); return; }
     if (!canControl() || drag) return;
     const keys = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const k = keys[e.key];
@@ -1394,8 +1418,10 @@
     if (sim) {
       for (const b of sim.bodies) {
         if (!b.on) continue;
-        if (b.striker) drawDisc(b.x, b.y, C.STRIKER_R, C.STRIKER_HOLE_R, 2);
-        else drawDisc(b.x, b.y, C.PUCK_R, C.PUCK_HOLE_R, b.owner);
+        // A piece tipping into a hole looks a little smaller.
+        const sink = 1 - 0.12 * b.z / C.LIP;
+        if (b.striker) drawDisc(b.x, b.y, C.STRIKER_R, C.STRIKER_HOLE_R, 2, 1, sink);
+        else drawDisc(b.x, b.y, C.PUCK_R, C.PUCK_HOLE_R, b.owner, 1, sink);
       }
     } else {
       for (const k of g.pucks) if (k.on) drawDisc(k.x, k.y, C.PUCK_R, C.PUCK_HOLE_R, k.owner);
@@ -1610,7 +1636,8 @@
   applyLang();
   layout();
   const invited = onlineAvailable && /^[a-z2-9]{6,16}$/.test(new URLSearchParams(location.search).get('room') || '');
-  if (invited) openJoin(new URLSearchParams(location.search).get('room')); else openMenu();
+  if (LAB) startMatch(true);
+  else if (invited) openJoin(new URLSearchParams(location.search).get('room')); else openMenu();
   requestAnimationFrame(frame);
 
   // For automated checks.

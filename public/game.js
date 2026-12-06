@@ -32,6 +32,9 @@
     DECEL: 950,           // sliding friction, mm/s²
     DAMP: 0.18,           // speed-proportional drag, 1/s
     JUMP_SPEED: 6500,     // a puck hitting a cushion faster than this flies off the table
+    GRAVITY: 9810,        // mm/s²: a piece whose centre is over a hole tips into it ...
+    LIP: 3,               // ... and drops once sunk this deep (its front edge catches the far rim)
+    LIP_LOSS: 0.3,        // share of speed lost climbing back out from full depth
     MIN_SPEED: 150,
     MAX_SPEED: 4500,
     DT: 0.0005,
@@ -97,7 +100,8 @@
     constructor(pucks, striker, shooterSide) {
       const body = (o, r, m, isStriker) => ({
         id: o.id, owner: o.owner, x: o.x, y: o.y, vx: o.vx || 0, vy: o.vy || 0,
-        r, inv: 1 / m, on: true, striker: isStriker
+        r, inv: 1 / m, on: true, striker: isStriker,
+        z: 0, vz: 0           // how deep and how fast it is sinking into a hole
       });
       this.side = shooterSide;
       this.t = 0;
@@ -187,16 +191,35 @@
         if (b.y < r) this.cushion(b, 'N', -b.vy, 'y', r);
         else if (b.y > max) this.cushion(b, 'S', b.vy, 'y', max);
         if (!b.on) continue;
-        for (let k = 0; k < 4; k++) {
+        // A piece whose centre is over a hole sinks into it. A fast one can cross the
+        // hole's edge before it has sunk far enough to catch the far rim; one that stops
+        // over the hole, or is entirely over it, drops.
+        let k = 0, d2 = 0;
+        for (; k < 4; k++) {
           const px = b.x - POCKETS[k][0], py = b.y - POCKETS[k][1];
-          if (px * px + py * py < C.POCKET_R * C.POCKET_R) {
+          d2 = px * px + py * py;
+          if (d2 < C.POCKET_R * C.POCKET_R) break;
+        }
+        if (k < 4) {
+          // It tips over the rim: a thin disc pivoting on an edge with its centre e past
+          // it sinks at g·e² / (r²/4 + e²), slowly at first, nearly freely once it is
+          // almost entirely over the hole.
+          const e = C.POCKET_R - Math.sqrt(d2), sp = hyp(b.vx, b.vy);
+          b.vz += C.GRAVITY * e * e / (b.r * b.r / 4 + e * e) * dt;
+          b.z += b.vz * dt;
+          if (sp === 0 || b.z >= C.LIP || e > b.r) {
             b.on = false;
-            this.emit('pocket', b, hyp(b.vx, b.vy));
+            this.emit('pocket', b, sp);
             b.vx = b.vy = 0;
             b.pocket = k;
             if (b.striker) log.strikerPocketed = true; else log.pocketed.push(b.id);
-            break;
           }
+        } else if (b.z > 0) {
+          // Back on the table over the far rim, losing speed to the bump.
+          const keep = 1 - C.LIP_LOSS * b.z / C.LIP;
+          b.vx *= keep; b.vy *= keep;
+          this.emit('lip', b, hyp(b.vx, b.vy));
+          b.z = b.vz = 0;
         }
       }
 

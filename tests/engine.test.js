@@ -342,6 +342,35 @@ test('physics: head-on hit transfers momentum, nothing tunnels', () => {
   assert.ok(sim.atRest());
 });
 
+// The first thing a lone striker shot straight up the table does at a hole: 'pocket' or 'lip'.
+function atHole(x, speed) {
+  const sim = new N.Sim([], { x, y: 700, vx: 0, vy: -speed }, 'S');
+  sim.events = [];
+  while (!sim.atRest()) {
+    sim.step(C.DT);
+    const e = sim.events.find(ev => ev.type === 'pocket' || ev.type === 'lip');
+    if (e) return e.type;
+  }
+  return null;
+}
+
+test('physics: a fast striker grazing a hole rides over its edge, a slow one drops', () => {
+  const graze = N.POCKETS[0][0] + 40;
+  assert.equal(atHole(graze, C.MAX_SPEED), 'lip');
+  assert.equal(atHole(graze, 1300), 'pocket');
+});
+
+test('physics: a striker crossing the middle of a hole drops at any speed', () => {
+  assert.equal(atHole(N.POCKETS[0][0], C.MAX_SPEED), 'pocket');
+});
+
+test('physics: a puck tucked in a corner behind a hole can be reached along the cushion', () => {
+  const sim = new N.Sim([{ id: 0, owner: 0, x: C.PUCK_R + 1, y: C.PUCK_R + 1 }],
+    { x: C.STRIKER_R, y: 700, vx: 0, vy: -N.powerToSpeed(0.8) }, 'S');
+  sim.run();
+  assert.deepEqual(sim.log.firstContact, [0]);
+});
+
 test('physics: full-strength strikes stay legal and settle', () => {
   for (const vx of [-1500, 0, 900]) {
     const g = new Game();
