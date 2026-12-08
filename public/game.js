@@ -31,6 +31,7 @@
     E_CUSHION: 0.75,      // restitution against cushions
     DECEL: 950,           // sliding friction, mm/s²
     DAMP: 0.18,           // speed-proportional drag, 1/s
+    SPRING: 0.01,         // share of a blow along a cushion that throws a piece standing against it clear
     JUMP_SPEED: 6500,     // a puck hitting a cushion faster than this flies off the table
     GRAVITY: 9810,        // mm/s²: a piece whose centre is over a hole tips into it ...
     LIP: 3,               // ... and drops once sunk this deep (its front edge catches the far rim)
@@ -142,6 +143,16 @@
       if (b.striker && log.firstContact === null && log.cushionsBefore.indexOf(wall) < 0) log.cushionsBefore.push(wall);
     }
 
+    // A piece standing against a cushion is never perfectly flush with it, and a blow along
+    // the cushion squeezes it against the wood: it comes away at a slight angle. Without
+    // this, a blow passed down a row of pucks leaves the far ones sliding exactly along the
+    // cushion, past the corner hole on its very edge. `dv` is the speed the blow gave it.
+    spring(b, dv, nx, ny) {
+      const r = b.r, max = C.FIELD - r, k = C.SPRING * dv, touch = 0.05;
+      if (b.x - r < touch) b.vx += k * Math.abs(ny); else if (max - b.x < touch) b.vx -= k * Math.abs(ny);
+      if (b.y - r < touch) b.vy += k * Math.abs(nx); else if (max - b.y < touch) b.vy -= k * Math.abs(nx);
+    }
+
     step(dt) {
       const B = this.bodies, n = B.length, log = this.log;
       this.t += dt;
@@ -174,6 +185,8 @@
             const J = -(1 + C.E_PUCK) * vn / inv;
             a.vx -= J * a.inv * nx; a.vy -= J * a.inv * ny;
             b.vx += J * b.inv * nx; b.vy += J * b.inv * ny;
+            this.spring(a, J * a.inv, nx, ny);
+            this.spring(b, J * b.inv, nx, ny);
             this.emit('hit', a.striker ? a : b, -vn);
           }
           if (a.striker && log.firstContact === null) (contacts || (contacts = [])).push(b.id);

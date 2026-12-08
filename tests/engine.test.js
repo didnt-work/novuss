@@ -383,6 +383,38 @@ test('physics: full-strength strikes stay legal and settle', () => {
   }
 });
 
+test('physics: a puck knocked along the cushion by its neighbour comes away from it', () => {
+  const R = C.PUCK_R;
+  const sim = new N.Sim([{ id: 0, owner: 0, x: 400, y: R, vx: 2000, vy: 0 }, { id: 1, owner: 0, x: 400 + 2 * R + 5, y: R }],
+    { x: 500, y: 900, vx: 0, vy: 0 }, 'S');
+  sim.run();
+  const hit = sim.bodies[2];
+  assert.ok(hit.x > 600, 'the blow was passed on');
+  assert.ok(hit.y > R + 1 && hit.y < R + 40, 'at a slight angle');
+});
+
+test('physics: a full-strength opening shot from a corner at the near end of the row pockets a puck', () => {
+  const v = N.powerToSpeed(1), end = 500 - 3.5 * 2 * C.PUCK_R;   // relative x of the row's left end puck
+  for (const p of [0, 1]) {
+    for (const mirror of [false, true]) {
+      for (const ry of [880, 950]) {
+        for (let off = -22; off <= 4; off += 2) {   // from the puck's outer flank to just past its centre
+          const g = new Game({ first: p }), side = g.sides[p];
+          const rx = mirror ? C.FIELD - N.PLACE.xMin : N.PLACE.xMin, ax = mirror ? C.FIELD - end - off : end + off;
+          const dx = ax - rx, dy = C.PUCK_R - ry, d = Math.hypot(dx, dy);
+          const s = N.flip(side, rx, ry), dir = N.flipDir(side, dx / d, dy / d);
+          assert.ok(g.canPlace(p, s[0], s[1]) && g.canAim(p, s[0], s[1], dir[0], dir[1]));
+          const sim = g.shoot(s[0], s[1], dir[0] * v, dir[1] * v);
+          sim.run();
+          const out = g.resolve(sim);
+          assert.ok(out.correct, 'own puck first');
+          assert.ok(out.ownPot >= 1, `player ${p}, ${mirror ? 'right' : 'left'} corner, ${off} mm off the end puck's centre`);
+        }
+      }
+    }
+  }
+});
+
 function seeded(seed) {
   return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 }
